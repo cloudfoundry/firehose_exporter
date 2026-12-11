@@ -1,21 +1,26 @@
 name: Auto Approve
 
 on:
-  pull_request_target:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
 
 permissions:
-  pull-requests: write
-  contents: write
+  contents: read
 
 jobs:
   dependabot-pr:
     name: Dependabot PR
     runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]'
-    env:
-      GH_TOKEN: ${{ secrets.CF_PROM_CI_BOT_TOKEN }}
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
     steps:
-    - name: Approve PRs from Dependabot
-      run: gh pr review "${{ github.event.pull_request.html_url }}" --approve
-    - name: Enable Auto-Merge for Dependabot PRs
-      run: gh pr merge "${{ github.event.pull_request.html_url }}" --auto --rebase
+    - name: Checkout trusted default branch
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ github.event.repository.default_branch }}
+        persist-credentials: false
+    - name: Approve and enable auto-merge for Dependabot PRs
+      env:
+        GH_TOKEN: ${{ secrets.CF_PROM_CI_BOT_TOKEN }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: bash .github/scripts/approve-dependabot-pr.sh
